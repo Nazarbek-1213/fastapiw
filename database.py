@@ -1,62 +1,75 @@
-from datetime import datetime
+from datetime import datetime, timedelta
+from sqlalchemy import (Column, Integer, String, ForeignKey, Boolean,
+                        create_engine, DateTime, Float, Text, UniqueConstraint)
+from sqlalchemy.orm import declarative_base, sessionmaker
 
-books = {
-    1: {
-        "title": "b",
-        "description": "Yangi boshlovchilar uchun Python darsligi",
-        "price": 45.0,
-        "discount": 0.1,
-        "tags": {"python", "dasturlash", "boshlang'ich"},
-        "author": {"name": "Aziz Karimov", "bio": "10 yillik tajribaga ega dasturchi"},
-        "published_at": datetime(2023, 3, 15, 10, 0),
-    },
-    2: {
-        "title": "a",
-        "description": None,
-        "price": 60.0,
-        "discount": None,
-        "tags": {"python", "fastapi", "backend"},
-        "author": {"name": "Dilnoza Rahimova", "bio": None},
-        "published_at": datetime(2024, 7, 1, 9, 30),
-    },
-    3: {
-        "title": "SQL va ma'lumotlar bazasi",
-        "description": "PostgreSQL misolida relyatsion bazalar",
-        "price": 38.5,
-        "discount": 0.25,
-        "tags": {"sql", "postgresql", "baza"},
-        "author": {"name": "Aziz Karimov", "bio": "10 yillik tajribaga ega dasturchi"},
-        "published_at": datetime(2022, 11, 20, 14, 0),
-    },
-    4: {
-        "title": "Docker bilan tanishuv",
-        "price": 30.0,
-        "tags": {"docker", "devops"},
-        "author": {"name": "Jasur Toshmatov", "bio": None},
-        "published_at": datetime(2024, 1, 5, 12, 0),
-    },
-    5: {
-        "title": "s",
-        "description": "Versiya nazorati asoslari",
-        "price": 25.0,
-        "discount": 0.0,
-        "tags": {"git", "github", "vositalar"},
-        "author": {"name": "Malika Yusupova", "bio": "Open source ishtirokchisi"},
-        "published_at": datetime(2021, 6, 10, 8, 0),
-    },
-}
+engine = create_engine("postgresql://postgres:safarov2@localhost:5432/postgres", echo=True)
 
-users = {
-    "aziz": {
-        "username": "aziz",
-        "email": "aziz@example.com",
-        "full_name": "Aziz Karimov",
-        "hashed_password": "supersecretaziz123",
-    },
-    "dilnoza": {
-        "username": "dilnoza",
-        "email": "dilnoza@example.com",
-        "full_name": None,
-        "hashed_password": "supersecretqwerty",
-    },
-}
+Base = declarative_base()
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True)
+    username = Column(String(50), unique=True, nullable=False)
+    email = Column(String(100), unique=True, nullable=False)
+    hashed_password = Column(String(200), nullable=False)
+    full_name = Column(String(100))
+    is_admin = Column(Boolean, default=False)
+    created_at = Column(DateTime, default=datetime.now)
+    otp_id=Column(Integer,ForeignKey('otpcodes.id'))
+
+
+class Category(Base):
+    __tablename__ = "categories"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String(50), unique=True, nullable=False)
+    description = Column(String(255))
+
+
+class Place(Base):
+    __tablename__ = "places"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String(100), nullable=False)
+    description = Column(Text)
+    category_id = Column(Integer, ForeignKey("categories.id"), nullable=False)
+    city = Column(String(50), nullable=False)
+    address = Column(String(255))
+    latitude = Column(Float)
+    longitude = Column(Float)
+    owner_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    average_rating = Column(Float, default=0.0)
+    created_at = Column(DateTime, default=datetime.now)
+
+
+class Review(Base):
+    __tablename__ = "reviews"
+
+    id = Column(Integer, primary_key=True)
+    place_id = Column(Integer, ForeignKey("places.id"), nullable=False)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    rating = Column(Integer, nullable=False)
+    comment = Column(Text)
+    created_at = Column(DateTime, default=datetime.now)
+    updated_at = Column(DateTime, default=datetime.now, onupdate=datetime.now)
+
+    __table_args__ = (UniqueConstraint("user_id", "place_id", name="uq_user_place"),)
+
+
+class OTP(Base):
+    __tablename__ = "otpcodes"
+
+    id = Column(Integer, primary_key=True)
+    code = Column(String(6), nullable=False)
+    user_id = Column(Integer, ForeignKey("users.id"))
+    expiration_time = Column(DateTime, default=lambda: datetime.now() + timedelta(minutes=3))
+    is_used=Column(Boolean, default=False)
+
+Base.metadata.create_all(engine)
+
+Session = sessionmaker(bind=engine)
+session = Session()
+
